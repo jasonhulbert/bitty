@@ -1,10 +1,20 @@
-import { type FormEvent, Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { loadSteps, type Step, sendMessage, stopRun } from "./api.ts";
+import { Character } from "./characters/Character.tsx";
+import type { Mood } from "./characters/engine.ts";
+import { BITTY, faceOf, hueStyle } from "./participants.ts";
 import { type Agent, type Message, supabase } from "./supabase.ts";
-import { hueStyle } from "./Workspace.tsx";
 
 type Props = {
   sessionId: string | null;
+  title: string;
   /** Every agent in the workspace. */
   agents: Agent[];
   /** The agents in this chat. */
@@ -15,11 +25,17 @@ type Props = {
   onRemoveAgent: (agentId: string) => void;
 };
 
-const ASSISTANT = "Bitty";
-
 export function Chat(props: Props) {
-  const { sessionId, agents, members, createSession, onActivity, onAddAgent, onRemoveAgent } =
-    props;
+  const {
+    sessionId,
+    title,
+    agents,
+    members,
+    createSession,
+    onActivity,
+    onAddAgent,
+    onRemoveAgent,
+  } = props;
   const [messages, setMessages] = useState<Message[]>([]);
   // The reply being written right now. null when nothing is streaming.
   const [draft, setDraft] = useState<string | null>(null);
@@ -29,6 +45,8 @@ export function Chat(props: Props) {
   const [runId, setRunId] = useState<string | null>(null);
   // The agent writing the reply in progress. null is the default assistant.
   const [replyingId, setReplyingId] = useState<string | null>(null);
+  // What the character writing the reply is doing.
+  const [mood, setMood] = useState<Mood>("thinking");
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   // The session on screen. Stream events for any other session are ignored.
@@ -71,6 +89,7 @@ export function Chat(props: Props) {
     setError("");
     setDraft("");
     setReplyingId(null);
+    setMood("thinking");
 
     let id = sessionId;
     if (!id) {
@@ -93,8 +112,14 @@ export function Chat(props: Props) {
         setReplyingId(reply.agentId);
         setMessages((list) => [...list, reply.message]);
       }
-      if (reply.type === "delta") setDraft((text) => (text ?? "") + reply.text);
-      if (reply.type === "tool") setSteps((list) => [...list, reply.step]);
+      if (reply.type === "delta") {
+        setMood("writing");
+        setDraft((text) => (text ?? "") + reply.text);
+      }
+      if (reply.type === "tool") {
+        setMood("tool");
+        setSteps((list) => [...list, reply.step]);
+      }
       if (reply.type === "done" || reply.type === "stopped") {
         const { message } = reply;
         if (message) setMessages((list) => [...list, message]);
@@ -117,40 +142,50 @@ export function Chat(props: Props) {
   }
 
   const empty = messages.length === 0 && draft === null;
-  const stepsFor = (id: string | null) =>
-    steps
-      .filter((step) => step.runId === id)
-      .map((step) => (
-        <p key={step.id} className="step">
-          <strong>{step.title}</strong> {step.summary}
-        </p>
-      ));
   const saved = new Set(messages.map((message) => message.run_id));
   const available = agents.filter((agent) => !members.includes(agent));
-  /** The name above a reply, in the agent's colour. */
-  const nameOf = (author: string, agentId: string | null) => {
-    if (author === "user") return null;
-    const agent = agents.find((a) => a.id === agentId);
-    const name = author === "assistant" ? ASSISTANT : (agent?.name ?? "Deleted agent");
+
+  /** One reply: the character, its name, the tools it used, and what it wrote. */
+  const reply = (
+    key: string,
+    agentId: string | null,
+    isAgent: boolean,
+    stepsOf: string | null,
+    body: ReactNode,
+    doing: Mood = "idle",
+  ) => {
+    const face = isAgent ? faceOf(agents.find((agent) => agent.id === agentId)) : BITTY;
     return (
-      <p className="name" style={agent && hueStyle(agent.hue)}>
-        {name}
-      </p>
+      <article key={key} style={hueStyle(face.hue)}>
+        <Character form={face.form} hue={face.hue} mood={doing} size={60} />
+        <div>
+          <p className="name">{face.name}</p>
+          {steps
+            .filter((step) => stepsOf && step.runId === stepsOf)
+            .map((step) => (
+              <p key={step.id} className="step">
+                <b>{step.title}</b> {step.summary}
+              </p>
+            ))}
+          {body}
+        </div>
+      </article>
     );
   };
 
   return (
     <main className="chat">
-      {agents.length > 0 && (
+      {(agents.length > 0 || title) && (
         <header>
+          <strong>{title}</strong>
           {members.map((agent) => (
-            <span key={agent.id} className="member" style={hueStyle(agent.hue)}>
+            <span key={agent.id} className="chip" style={hueStyle(agent.hue)}>
               <button
                 type="button"
                 title={`Mention ${agent.name}`}
                 onClick={() => setInput((text) => `${text}@${agent.name} `)}
               >
-                <span className="dot" />
+                <span className="orb" />
                 {agent.name}
               </button>
               <button
@@ -178,22 +213,41 @@ export function Chat(props: Props) {
           )}
         </header>
       )}
-      <div className="messages">
-        {empty && <p className="empty">What's on your mind?</p>}
-        {messages.map((message) => (
-          <Fragment key={message.id}>
-            {message.run_id && stepsFor(message.run_id)}
-            {nameOf(message.author, message.agent_id)}
-            <p className={`message ${message.author}`}>{message.body}</p>
-          </Fragment>
-        ))}
-        {runId && !saved.has(runId) && stepsFor(runId)}
-        {draft !== null && nameOf(replyingId ? "agent" : "assistant", replyingId)}
-        {draft !== null && <p className="message assistant">{draft || "…"}</p>}
+      <div className="thread">
+        {empty && (
+          <div className="empty">
+            <Character form={BITTY.form} hue={BITTY.hue} size={220} />
+            <p>What's on your mind?</p>
+          </div>
+        )}
+        {messages.map((message) =>
+          message.author === "user" ? (
+            <p key={message.id} className="mine">
+              {message.body}
+            </p>
+          ) : (
+            reply(
+              message.id,
+              message.agent_id,
+              message.author === "agent",
+              message.run_id,
+              <p className="body">{message.body}</p>,
+            )
+          ),
+        )}
+        {draft !== null &&
+          reply(
+            "draft",
+            replyingId,
+            replyingId !== null,
+            runId && !saved.has(runId) ? runId : null,
+            draft ? <p className="body typing">{draft}</p> : <p className="thinking">Thinking</p>,
+            mood,
+          )}
         {error && <p role="alert">{error}</p>}
         <div ref={end} />
       </div>
-      <form onSubmit={submit}>
+      <form className="composer" onSubmit={submit}>
         <textarea
           aria-label="Message"
           placeholder={members.length ? "Message Bitty, or @mention an agent" : "Message Bitty"}

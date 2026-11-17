@@ -22,6 +22,10 @@ Copy `.env.example` to `.env` and fill in the two keys that `npm run db:start` p
 
 An agent has a name, instructions, a color and a set of allowed tools. Create one from the sidebar, then add it to a chat. A plain message gets a reply from Bitty, the default assistant. A message that mentions an agent, such as `@Sage`, gets a reply from that agent.
 
+## Look prototypes
+
+While `npm run dev` is running, <http://localhost:5173/#lab> shows candidate character styles and a sample chat screen. It uses sample data and needs no sign-in. The production app never loads it.
+
 ## Layout
 
 - `apps/web` is the web client: React, Vite and TypeScript. It renders state and sends user actions.

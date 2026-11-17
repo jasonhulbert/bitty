@@ -1,12 +1,11 @@
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AgentForm } from "./AgentForm.tsx";
 import { loadTools, type ToolChoice } from "./api.ts";
 import { Chat } from "./Chat.tsx";
+import { hueStyle } from "./participants.ts";
 import { type Agent, type Session, supabase } from "./supabase.ts";
 
 type SessionWithAgents = Session & { session_agents: { agent_id: string }[] };
-
-export const hueStyle = (hue: number) => ({ "--hue": hue }) as CSSProperties;
 
 export function Workspace() {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
@@ -82,10 +81,13 @@ export function Workspace() {
   return (
     <div className="workspace">
       <nav aria-label="Chats">
-        <button type="button" onClick={() => setActiveId(null)}>
+        <p className="brand">
+          <span className="orb" /> bitty
+        </p>
+        <button type="button" className="new" onClick={() => setActiveId(null)}>
           New chat
         </button>
-        <ul>
+        <ul className="chats">
           {sessions.map((session) => {
             const members = agentsIn(session);
             return (
@@ -99,7 +101,7 @@ export function Workspace() {
                   {members.length > 0 && (
                     <span className="with">
                       {members.map((agent) => (
-                        <span key={agent.id} className="dot" style={hueStyle(agent.hue)} />
+                        <span key={agent.id} className="orb" style={hueStyle(agent.hue)} />
                       ))}
                       {members.map((agent) => agent.name).join(", ")}
                     </span>
@@ -111,17 +113,17 @@ export function Workspace() {
         </ul>
         <section aria-label="Agents">
           <h2>Agents</h2>
-          <ul>
+          <ul className="agents">
             {agents.map((agent) => (
               <li key={agent.id}>
                 <button type="button" onClick={() => setEditing(agent)}>
-                  <span className="dot" style={hueStyle(agent.hue)} />
+                  <span className="orb" style={hueStyle(agent.hue)} />
                   {agent.name}
                 </button>
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => setEditing("new")}>
+          <button type="button" className="quiet" onClick={() => setEditing("new")}>
             New agent
           </button>
         </section>
@@ -131,6 +133,7 @@ export function Workspace() {
       </nav>
       <Chat
         sessionId={activeId}
+        title={active?.title ?? ""}
         agents={agents}
         members={agentsIn(active)}
         createSession={createSession}
