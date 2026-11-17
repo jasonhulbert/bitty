@@ -3,6 +3,8 @@ import { createApp } from "./app.ts";
 import { LiveRuns } from "./live.ts";
 import { anthropicModel, mockModel } from "./model.ts";
 import { supabaseStore } from "./store.ts";
+import { calculator } from "./tools/calculator.ts";
+import { ToolRegistry } from "./tools/registry.ts";
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, ANTHROPIC_API_KEY, BITTY_MODEL } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
@@ -17,6 +19,8 @@ const app = createApp({
   store: supabaseStore(SUPABASE_URL, SUPABASE_SECRET_KEY),
   model,
   live: new LiveRuns(),
+  tools: new ToolRegistry([calculator]),
+  active: new Map(),
 });
 
 const port = Number(process.env.API_PORT ?? 8787);

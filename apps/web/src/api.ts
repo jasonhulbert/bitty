@@ -1,12 +1,56 @@
 import { type Message, supabase } from "./supabase.ts";
 
+/** A finished tool call, as the chat shows it. */
+export type Step = { id: string; runId: string; title: string; summary: string; isError: boolean };
+
 export type ReplyEvent =
   | { type: "started"; runId: string; message: Message }
   | { type: "delta"; text: string }
+  | { type: "tool"; step: Step }
   | { type: "done"; message: Message }
+  | { type: "stopped"; message: Message | null }
   | { type: "error"; message: string };
 
 const FALLBACK_ERROR = "Something went wrong. Try sending that again.";
+
+async function authorization() {
+  const { data } = await supabase.auth.getSession();
+  return `Bearer ${data.session?.access_token ?? ""}`;
+}
+
+/** Asks the service to stop a reply that is still being written. */
+export async function stopRun(runId: string) {
+  await fetch(`/api/runs/${runId}/stop`, {
+    method: "POST",
+    headers: { authorization: await authorization() },
+  });
+}
+
+/** The tool calls behind the given replies, oldest first. */
+export async function loadSteps(runIds: string[]): Promise<Step[]> {
+  if (!runIds.length) return [];
+  const { data } = await supabase
+    .from("run_events")
+    .select("run_id, payload")
+    .eq("type", "tool.completed")
+    .in("run_id", runIds)
+    .order("id");
+  return (data ?? []).map(({ run_id, payload }) => {
+    const call = payload as {
+      tool_use_id: string;
+      title: string;
+      summary: string;
+      is_error: boolean;
+    };
+    return {
+      id: call.tool_use_id,
+      runId: run_id,
+      title: call.title,
+      summary: call.summary,
+      isError: call.is_error,
+    };
+  });
+}
 
 /** Sends a message and reports the reply as it streams in. Resolves when the stream ends. */
 export async function sendMessage(
@@ -14,11 +58,10 @@ export async function sendMessage(
   body: string,
   onEvent: (event: ReplyEvent) => void,
 ) {
-  const { data } = await supabase.auth.getSession();
   const response = await fetch(`/api/sessions/${sessionId}/messages`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${data.session?.access_token ?? ""}`,
+      authorization: await authorization(),
       "content-type": "application/json",
     },
     body: JSON.stringify({ body }),

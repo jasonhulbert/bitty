@@ -1,10 +1,15 @@
 import type { Message } from "./store.ts";
 
-/** What a client hears while a run is in progress. Only `done` and `error` end the stream. */
+/** A finished tool call, as the chat shows it. */
+export type Step = { id: string; runId: string; title: string; summary: string; isError: boolean };
+
+/** What a client hears while a run is in progress. `done`, `stopped` and `error` end the stream. */
 export type LiveEvent =
   | { type: "started"; runId: string; message: Message }
   | { type: "delta"; text: string }
+  | { type: "tool"; step: Step }
   | { type: "done"; message: Message }
+  | { type: "stopped"; message: Message | null }
   | { type: "error"; message: string };
 
 type Channel = { events: LiveEvent[]; listeners: Set<() => void>; closed: boolean };

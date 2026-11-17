@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { type Deps, startReply } from "./runs.ts";
+import { type Deps, startReply, stopRun } from "./runs.ts";
 
 const MAX_BODY_LENGTH = 20_000;
 
@@ -10,10 +10,14 @@ export function createApp(deps: Deps) {
 
   app.get("/health", (c) => c.json({ ok: true }));
 
+  const signedInUser = async (header: string | undefined) => {
+    const token = header?.replace(/^Bearer /, "");
+    return token ? deps.store.userIdFromToken(token) : null;
+  };
+
   /** Send a message to a session. The response streams the reply as server-sent events. */
   app.post("/sessions/:sessionId/messages", async (c) => {
-    const token = c.req.header("authorization")?.replace(/^Bearer /, "");
-    const userId = token ? await deps.store.userIdFromToken(token) : null;
+    const userId = await signedInUser(c.req.header("authorization"));
     if (!userId) return c.json({ error: "Sign in to send messages." }, 401);
 
     const session = await deps.store.sessionForUser(c.req.param("sessionId"), userId);
@@ -31,6 +35,18 @@ export function createApp(deps: Deps) {
         await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
       }
     });
+  });
+
+  /** Stop a run that is still working. Whatever it has written so far is kept. */
+  app.post("/runs/:runId/stop", async (c) => {
+    const userId = await signedInUser(c.req.header("authorization"));
+    if (!userId) return c.json({ error: "Sign in to do that." }, 401);
+
+    const run = await deps.store.runForUser(c.req.param("runId"), userId);
+    if (!run) return c.json({ error: "We couldn't find that reply." }, 404);
+
+    stopRun(deps, run.id);
+    return c.json({ ok: true });
   });
 
   return app;
