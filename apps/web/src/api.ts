@@ -4,7 +4,7 @@ import { type Message, supabase } from "./supabase.ts";
 export type Step = { id: string; runId: string; title: string; summary: string; isError: boolean };
 
 export type ReplyEvent =
-  | { type: "started"; runId: string; message: Message }
+  | { type: "started"; runId: string; agentId: string | null; message: Message }
   | { type: "delta"; text: string }
   | { type: "tool"; step: Step }
   | { type: "done"; message: Message }
@@ -16,6 +16,14 @@ const FALLBACK_ERROR = "Something went wrong. Try sending that again.";
 async function authorization() {
   const { data } = await supabase.auth.getSession();
   return `Bearer ${data.session?.access_token ?? ""}`;
+}
+
+/** A tool an agent can be allowed to use. */
+export type ToolChoice = { name: string; title: string };
+
+export async function loadTools(): Promise<ToolChoice[]> {
+  const response = await fetch("/api/tools");
+  return response.ok ? response.json() : [];
 }
 
 /** Asks the service to stop a reply that is still being written. */

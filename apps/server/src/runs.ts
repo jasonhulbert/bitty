@@ -1,7 +1,8 @@
+import { mentionedAgent, type Persona, persona, turnsFor } from "./agents.ts";
 import type { LiveRuns } from "./live.ts";
 import { toolLoop } from "./loop.ts";
-import type { Model, Turn } from "./model.ts";
-import type { Run, Session, Store } from "./store.ts";
+import type { Model } from "./model.ts";
+import type { Agent, Run, Session, Store } from "./store.ts";
 import type { ToolRegistry } from "./tools/registry.ts";
 
 export type Deps = {
@@ -17,11 +18,14 @@ const TITLE_LENGTH = 60;
 const MAX_ROUNDS = 8;
 
 /**
- * Stores the user's message and starts a run that replies to it.
+ * Stores the user's message and starts a run that replies to it. An agent mentioned in the
+ * message replies. Otherwise the default assistant does.
  * The run keeps going if the client disconnects, so the reply is always saved.
  */
 export async function startReply(deps: Deps, session: Session, userId: string, body: string) {
   const { store, live } = deps;
+  const agents = await store.agentsInSession(session.id);
+  const agent = mentionedAgent(body, agents);
   const message = await store.addMessage({
     workspace_id: session.workspace_id,
     session_id: session.id,
@@ -31,14 +35,14 @@ export async function startReply(deps: Deps, session: Session, userId: string, b
   });
   await store.touchSession(session, body.slice(0, TITLE_LENGTH));
 
-  const run = await store.createRun(session);
+  const run = await store.createRun(session, agent?.id ?? null, agent ? "mention" : "message");
   await store.addRunEvent(run, "run.started", { message_id: message.id });
   live.open(run.id);
-  live.publish(run.id, { type: "started", runId: run.id, message });
+  live.publish(run.id, { type: "started", runId: run.id, agentId: run.agent_id, message });
 
   const controller = new AbortController();
   deps.active.set(run.id, controller);
-  void reply(deps, run, controller.signal);
+  void work(deps, run, persona(agent, deps.tools), agents, controller.signal);
   return run;
 }
 
@@ -46,7 +50,17 @@ export function stopRun(deps: Deps, runId: string) {
   deps.active.get(runId)?.abort();
 }
 
-async function reply({ store, model, live, tools, active }: Deps, run: Run, signal: AbortSignal) {
+/**
+ * One run: a participant reads the chat, works with its tools and writes one message.
+ * Every kind of agent work goes through here. Only the participant and the trigger differ.
+ */
+async function work(
+  { store, model, live, active }: Deps,
+  run: Run,
+  { agent, system, tools }: Persona,
+  agents: Agent[],
+  signal: AbortSignal,
+) {
   // The reply so far, across every round. Rounds are separated by a blank line.
   let text = "";
   let roundEnded = false;
@@ -55,19 +69,19 @@ async function reply({ store, model, live, tools, active }: Deps, run: Run, sign
     store.addMessage({
       workspace_id: run.workspace_id,
       session_id: run.session_id,
-      author: "assistant",
+      author: agent ? "agent" : "assistant",
+      agent_id: agent?.id ?? null,
       body: text.trim(),
       run_id: run.id,
     });
 
   try {
     const history = await store.listMessages(run.session_id);
-    const messages = history.flatMap((m): Turn[] =>
-      m.author === "user" || m.author === "assistant" ? [{ role: m.author, content: m.body }] : [],
-    );
+    const messages = turnsFor(agent, history, agents);
 
     const result = await toolLoop({
       model,
+      system,
       tools,
       context: { run, signal },
       messages,

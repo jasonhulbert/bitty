@@ -15,6 +15,9 @@ export function createApp(deps: Deps) {
     return token ? deps.store.userIdFromToken(token) : null;
   };
 
+  /** The tools an agent can be given. */
+  app.get("/tools", (c) => c.json(deps.tools.list()));
+
   /** Send a message to a session. The response streams the reply as server-sent events. */
   app.post("/sessions/:sessionId/messages", async (c) => {
     const userId = await signedInUser(c.req.header("authorization"));

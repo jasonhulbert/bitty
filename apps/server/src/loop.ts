@@ -8,6 +8,7 @@ export type ToolCall = { id: string; name: string; input: unknown };
 
 export type LoopOptions = {
   model: Model;
+  system: string;
   tools: ToolRegistry;
   context: ToolContext;
   /** Oldest first, ending on a user turn. */
@@ -42,12 +43,12 @@ const toolCalls = (content: Block[]): ToolCall[] =>
  * through `onRound` and `onTool`, which together are enough to rebuild `messages` and resume.
  */
 export async function toolLoop(options: LoopOptions): Promise<LoopResult> {
-  const { model, tools, context, maxRounds, onText, onRound, onTool } = options;
+  const { model, system, tools, context, maxRounds, onText, onRound, onTool } = options;
   const messages = [...options.messages];
 
   for (let index = 0; ; index++) {
     const round = await model.round(
-      { messages, tools: tools.specs(), signal: context.signal },
+      { system, messages, tools: tools.specs(), signal: context.signal },
       onText,
     );
     await onRound(round, index);

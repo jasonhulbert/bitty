@@ -5,9 +5,13 @@ type Tables = Database["public"]["Tables"];
 export type Message = Tables["messages"]["Row"];
 export type Session = Tables["sessions"]["Row"];
 export type Run = Tables["runs"]["Row"];
+export type Agent = Tables["agents"]["Row"];
+
+/** What started a run. */
+export type Trigger = "message" | "mention";
 
 export type NewMessage = Pick<Message, "workspace_id" | "session_id" | "author" | "body"> &
-  Partial<Pick<Message, "user_id" | "run_id">>;
+  Partial<Pick<Message, "user_id" | "run_id" | "agent_id">>;
 
 /**
  * Everything the service reads and writes. The service key bypasses row-level security,
@@ -20,10 +24,13 @@ export interface Store {
   /** The run, only if the user belongs to its workspace. */
   runForUser(runId: string, userId: string): Promise<Run | null>;
   listMessages(sessionId: string): Promise<Message[]>;
+  /** The agents that have been added to the session. */
+  agentsInSession(sessionId: string): Promise<Agent[]>;
   addMessage(message: NewMessage): Promise<Message>;
   /** Marks the session as active now, and names it if it has no title yet. */
   touchSession(session: Session, title: string): Promise<void>;
-  createRun(session: Session): Promise<Run>;
+  /** `agentId` is null when the default assistant does the work. */
+  createRun(session: Session, agentId: string | null, trigger: Trigger): Promise<Run>;
   addRunEvent(run: Run, type: string, payload?: Record<string, unknown>): Promise<void>;
   finishRun(run: Run, status: "completed" | "failed" | "stopped", error?: string): Promise<void>;
 }
@@ -73,6 +80,15 @@ export function supabaseStore(url: string, secretKey: string): Store {
       return data;
     },
 
+    async agentsInSession(sessionId) {
+      const { data, error } = await db
+        .from("session_agents")
+        .select("agents (*)")
+        .eq("session_id", sessionId);
+      if (error) throw error;
+      return data.map((row) => row.agents);
+    },
+
     async addMessage(message) {
       const { data, error } = await db.from("messages").insert(message).select().single();
       if (error) throw error;
@@ -87,10 +103,15 @@ export function supabaseStore(url: string, secretKey: string): Store {
       if (error) throw error;
     },
 
-    async createRun(session) {
+    async createRun(session, agentId, trigger) {
       const { data, error } = await db
         .from("runs")
-        .insert({ workspace_id: session.workspace_id, session_id: session.id })
+        .insert({
+          workspace_id: session.workspace_id,
+          session_id: session.id,
+          agent_id: agentId,
+          trigger,
+        })
         .select()
         .single();
       if (error) throw error;

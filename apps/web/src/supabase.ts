@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 export type Tables = Database["public"]["Tables"];
 export type Session = Tables["sessions"]["Row"];
 export type Message = Tables["messages"]["Row"];
+export type Agent = Tables["agents"]["Row"];
 
 /** Reads go through row-level security, so this client only sees the signed-in user's data. */
 export const supabase = createClient<Database>(
