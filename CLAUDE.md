@@ -18,6 +18,7 @@ The proof of concept is in the sibling `bitty-poc` repository. It is reference m
 - **The service key bypasses row-level security.** Every server route must check that the caller belongs to the workspace it touches.
 - **The client may write simple user-owned records directly**, such as sessions. It never writes run data.
 - **A run is an append-only event log.** Each model round is a checkpoint so a run can resume after a restart.
+- **A tool is one definition** in `apps/server/src/tools`, registered in `apps/server/src/index.ts`. It holds the schema, description, permission rule, code and result summary.
 - **Model output is untrusted.** Validate it against a schema before storing it. Never render it as HTML.
 - **Secrets stay on the server.** Only the Supabase URL and publishable key may reach the browser.
 

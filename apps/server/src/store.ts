@@ -17,19 +17,31 @@ export interface Store {
   userIdFromToken(token: string): Promise<string | null>;
   /** The session, only if the user belongs to its workspace. */
   sessionForUser(sessionId: string, userId: string): Promise<Session | null>;
+  /** The run, only if the user belongs to its workspace. */
+  runForUser(runId: string, userId: string): Promise<Run | null>;
   listMessages(sessionId: string): Promise<Message[]>;
   addMessage(message: NewMessage): Promise<Message>;
   /** Marks the session as active now, and names it if it has no title yet. */
   touchSession(session: Session, title: string): Promise<void>;
   createRun(session: Session): Promise<Run>;
   addRunEvent(run: Run, type: string, payload?: Record<string, unknown>): Promise<void>;
-  finishRun(run: Run, status: "completed" | "failed", error?: string): Promise<void>;
+  finishRun(run: Run, status: "completed" | "failed" | "stopped", error?: string): Promise<void>;
 }
 
 export function supabaseStore(url: string, secretKey: string): Store {
   const db = createClient<Database>(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  async function isMember(workspaceId: string, userId: string) {
+    const { data } = await db
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    return data !== null;
+  }
 
   return {
     async userIdFromToken(token) {
@@ -43,14 +55,12 @@ export function supabaseStore(url: string, secretKey: string): Store {
         .select()
         .eq("id", sessionId)
         .maybeSingle();
-      if (!session) return null;
-      const { data: member } = await db
-        .from("workspace_members")
-        .select("user_id")
-        .eq("workspace_id", session.workspace_id)
-        .eq("user_id", userId)
-        .maybeSingle();
-      return member ? session : null;
+      return session && (await isMember(session.workspace_id, userId)) ? session : null;
+    },
+
+    async runForUser(runId, userId) {
+      const { data: run } = await db.from("runs").select().eq("id", runId).maybeSingle();
+      return run && (await isMember(run.workspace_id, userId)) ? run : null;
     },
 
     async listMessages(sessionId) {

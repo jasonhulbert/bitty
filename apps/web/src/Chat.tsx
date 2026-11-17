@@ -1,5 +1,5 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { sendMessage } from "./api.ts";
+import { type FormEvent, Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { loadSteps, type Step, sendMessage, stopRun } from "./api.ts";
 import { type Message, supabase } from "./supabase.ts";
 
 type Props = {
@@ -12,6 +12,10 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   // The reply being written right now. null when nothing is streaming.
   const [draft, setDraft] = useState<string | null>(null);
+  // Finished tool calls, for every reply on screen.
+  const [steps, setSteps] = useState<Step[]>([]);
+  // The reply in progress, so it can be stopped.
+  const [runId, setRunId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   // The session on screen. Stream events for any other session are ignored.
@@ -24,6 +28,7 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
     shown.current = sessionId;
     if (sessionId && sessionId === created.current) return;
     setMessages([]);
+    setSteps([]);
     setDraft(null);
     setError("");
     if (!sessionId) return;
@@ -32,15 +37,18 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
       .select()
       .eq("session_id", sessionId)
       .order("created_at")
-      .then(({ data }) => {
-        if (data && shown.current === sessionId) setMessages(data);
+      .then(async ({ data }) => {
+        if (!data || shown.current !== sessionId) return;
+        setMessages(data);
+        const found = await loadSteps(data.flatMap((m) => (m.run_id ? [m.run_id] : [])));
+        if (shown.current === sessionId) setSteps(found);
       });
   }, [sessionId]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the content changes
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, draft]);
+  }, [messages, steps, draft]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -66,14 +74,24 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
     await sendMessage(target, body, (reply) => {
       if (reply.type === "started") onActivity();
       if (shown.current !== target) return;
-      if (reply.type === "started") setMessages((list) => [...list, reply.message]);
+      if (reply.type === "started") {
+        setRunId(reply.runId);
+        setMessages((list) => [...list, reply.message]);
+      }
       if (reply.type === "delta") setDraft((text) => (text ?? "") + reply.text);
-      if (reply.type === "done") setMessages((list) => [...list, reply.message]);
+      if (reply.type === "tool") setSteps((list) => [...list, reply.step]);
+      if (reply.type === "done" || reply.type === "stopped") {
+        const { message } = reply;
+        if (message) setMessages((list) => [...list, message]);
+      }
       if (reply.type === "error") setError(reply.message);
     }).catch(() => {
       if (shown.current === target) setError("We lost the connection. Try sending that again.");
     });
-    if (shown.current === target) setDraft(null);
+    if (shown.current === target) {
+      setDraft(null);
+      setRunId(null);
+    }
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -84,16 +102,27 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
   }
 
   const empty = messages.length === 0 && draft === null;
+  const stepsFor = (id: string | null) =>
+    steps
+      .filter((step) => step.runId === id)
+      .map((step) => (
+        <p key={step.id} className="step">
+          <strong>{step.title}</strong> {step.summary}
+        </p>
+      ));
+  const saved = new Set(messages.map((message) => message.run_id));
 
   return (
     <main className="chat">
       <div className="messages">
         {empty && <p className="empty">What's on your mind?</p>}
         {messages.map((message) => (
-          <p key={message.id} className={`message ${message.author}`}>
-            {message.body}
-          </p>
+          <Fragment key={message.id}>
+            {message.run_id && stepsFor(message.run_id)}
+            <p className={`message ${message.author}`}>{message.body}</p>
+          </Fragment>
         ))}
+        {runId && !saved.has(runId) && stepsFor(runId)}
         {draft !== null && <p className="message assistant">{draft || "…"}</p>}
         {error && <p role="alert">{error}</p>}
         <div ref={end} />
@@ -107,9 +136,15 @@ export function Chat({ sessionId, createSession, onActivity }: Props) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" disabled={!input.trim() || draft !== null}>
-          Send
-        </button>
+        {runId ? (
+          <button type="button" onClick={() => stopRun(runId)}>
+            Stop
+          </button>
+        ) : (
+          <button type="submit" disabled={!input.trim() || draft !== null}>
+            Send
+          </button>
+        )}
       </form>
     </main>
   );

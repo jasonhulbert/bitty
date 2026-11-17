@@ -11,10 +11,11 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",
+    "@bitty/shared": "*",
     "@hono/node-server": "^2.1.8",
     "@supabase/supabase-js": "^2.119.0",
     "hono": "^4.13.19",
-    "@bitty/shared": "*"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
