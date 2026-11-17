@@ -18,6 +18,10 @@ npm run dev
 
 Copy `.env.example` to `.env` and fill in the two keys that `npm run db:start` printed. Replies come from a mock model until you set `ANTHROPIC_API_KEY`. Set `API_PORT` to move the Node service off port 8787.
 
+## Agents
+
+An agent has a name, instructions, a color and a set of allowed tools. Create one from the sidebar, then add it to a chat. A plain message gets a reply from Bitty, the default assistant. A message that mentions an agent, such as `@Sage`, gets a reply from that agent.
+
 ## Layout
 
 - `apps/web` is the web client: React, Vite and TypeScript. It renders state and sends user actions.

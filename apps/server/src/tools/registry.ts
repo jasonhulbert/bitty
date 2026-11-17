@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Run } from "../store.ts";
 
-/** What a tool knows about the work it is part of. Agents join this in a later step. */
+/** What a tool knows about the work it is part of. */
 export type ToolContext = { run: Run; signal: AbortSignal };
 
 /**
@@ -36,6 +36,16 @@ export class ToolRegistry {
   // biome-ignore lint/suspicious/noExplicitAny: tools with different inputs share one list
   constructor(tools: Tool<any>[]) {
     for (const tool of tools) this.tools.set(tool.name, tool);
+  }
+
+  /** A registry holding only the named tools. Names it does not know are ignored. */
+  only(names: string[]) {
+    return new ToolRegistry([...this.tools.values()].filter((tool) => names.includes(tool.name)));
+  }
+
+  /** The tools as a person picks them, for example when setting up an agent. */
+  list() {
+    return [...this.tools.values()].map(({ name, title }) => ({ name, title }));
   }
 
   specs(): ToolSpec[] {

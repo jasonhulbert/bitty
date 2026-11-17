@@ -5,7 +5,7 @@ export type Step = { id: string; runId: string; title: string; summary: string; 
 
 /** What a client hears while a run is in progress. `done`, `stopped` and `error` end the stream. */
 export type LiveEvent =
-  | { type: "started"; runId: string; message: Message }
+  | { type: "started"; runId: string; agentId: string | null; message: Message }
   | { type: "delta"; text: string }
   | { type: "tool"; step: Step }
   | { type: "done"; message: Message }

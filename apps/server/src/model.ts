@@ -6,7 +6,13 @@ export type Block = { type: string; [key: string]: unknown };
 
 export type Turn = { role: "user" | "assistant"; content: string | Block[] };
 
-export type RoundRequest = { messages: Turn[]; tools: ToolSpec[]; signal: AbortSignal };
+export type RoundRequest = {
+  /** Who the model is and how it should behave. */
+  system: string;
+  messages: Turn[];
+  tools: ToolSpec[];
+  signal: AbortSignal;
+};
 
 /** One model reply. `content` is stored as the checkpoint and sent back on the next round. */
 export type Round = {
@@ -21,22 +27,16 @@ export interface Model {
   round(request: RoundRequest, onText: (text: string) => void): Promise<Round>;
 }
 
-const SYSTEM = [
-  "You are Bitty, a friendly assistant in a chat workspace.",
-  "Keep replies clear and conversational.",
-  "Write plain text. The chat does not render Markdown yet.",
-].join(" ");
-
 export function anthropicModel(model = "claude-opus-5-5"): Model {
   const client = new Anthropic();
 
   return {
-    async round({ messages, tools, signal }, onText) {
+    async round({ system, messages, tools, signal }, onText) {
       const stream = client.beta.messages.stream(
         {
           model,
           max_tokens: 64000,
-          system: SYSTEM,
+          system,
           output_config: { effort: "medium" },
           // If the model declines a request, the API retries it on a fallback model.
           betas: ["server-side-fallback-2026-07-01"],

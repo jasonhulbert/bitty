@@ -21,6 +21,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -115,7 +116,8 @@ textarea {
   overflow-y: auto;
 }
 
-.workspace nav li button {
+nav li button {
+  display: block;
   width: 100%;
   border: 0;
   background: none;
@@ -125,8 +127,173 @@ textarea {
   white-space: nowrap;
 }
 
-.workspace nav li button[aria-current="true"] {
+nav li button[aria-current="true"] {
   background: var(--surface);
+}
+
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: hsl(var(--hue, 190) 85% 72%);
+}
+
+.workspace nav .title,
+.workspace nav .with {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace nav .with {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.workspace nav section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.workspace nav section ul {
+  flex: none;
+  max-height: 25dvh;
+}
+
+nav h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.chat header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem max(1rem, calc((100% - 44rem) / 2));
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.chat header button,
+.chat header select {
+  padding: 0.3rem 0.6rem;
+}
+
+.chat header select {
+  width: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.member {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+
+.chat .member button {
+  border: 0;
+  background: none;
+}
+
+.chat .member button + button {
+  padding-left: 0.2rem;
+  color: var(--muted);
+}
+
+.messages .name {
+  margin-bottom: -0.5rem;
+  color: hsl(var(--hue, 190) 85% 78%);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.agent-form {
+  width: min(100% - 2rem, 26rem);
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.agent-form::backdrop {
+  background: rgb(0 0 2 / 70%);
+}
+
+.agent-form form,
+.agent-form label {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.agent-form label {
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.agent-form h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.agent-form fieldset {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+.agent-form .check,
+.agent-form .hue {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.agent-form .check input {
+  width: auto;
+}
+
+.agent-form input[type="range"] {
+  padding: 0;
+}
+
+.agent-form .hue .dot {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+}
+
+.agent-form .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.agent-form .actions .link {
+  margin-right: auto;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
 }
 
 .chat {

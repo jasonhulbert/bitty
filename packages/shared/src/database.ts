@@ -23,8 +23,48 @@ export type Database = {
   };
   public: {
     Tables: {
+      agents: {
+        Row: {
+          created_at: string;
+          hue: number;
+          id: string;
+          instructions: string;
+          name: string;
+          tools: string[];
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          hue?: number;
+          id?: string;
+          instructions?: string;
+          name: string;
+          tools?: string[];
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          hue?: number;
+          id?: string;
+          instructions?: string;
+          name?: string;
+          tools?: string[];
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agents_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       messages: {
         Row: {
+          agent_id: string | null;
           author: string;
           body: string;
           created_at: string;
@@ -36,6 +76,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          agent_id?: string | null;
           author: string;
           body: string;
           created_at?: string;
@@ -46,6 +87,7 @@ export type Database = {
           workspace_id: string;
         };
         Update: {
+          agent_id?: string | null;
           author?: string;
           body?: string;
           created_at?: string;
@@ -56,6 +98,13 @@ export type Database = {
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "messages_agent_id_fkey";
+            columns: ["agent_id"];
+            isOneToOne: false;
+            referencedRelation: "agents";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "messages_run_id_fkey";
             columns: ["run_id"];
@@ -124,34 +173,47 @@ export type Database = {
       };
       runs: {
         Row: {
+          agent_id: string | null;
           created_at: string;
           error: string | null;
           finished_at: string | null;
           id: string;
           session_id: string;
           status: string;
+          trigger: string;
           workspace_id: string;
         };
         ComputedFields: never;
         Insert: {
+          agent_id?: string | null;
           created_at?: string;
           error?: string | null;
           finished_at?: string | null;
           id?: string;
           session_id: string;
           status?: string;
+          trigger?: string;
           workspace_id: string;
         };
         Update: {
+          agent_id?: string | null;
           created_at?: string;
           error?: string | null;
           finished_at?: string | null;
           id?: string;
           session_id?: string;
           status?: string;
+          trigger?: string;
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "runs_agent_id_fkey";
+            columns: ["agent_id"];
+            isOneToOne: false;
+            referencedRelation: "agents";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "runs_session_id_workspace_id_fkey";
             columns: ["session_id", "workspace_id"];
@@ -161,6 +223,50 @@ export type Database = {
           },
           {
             foreignKeyName: "runs_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      session_agents: {
+        Row: {
+          agent_id: string;
+          created_at: string;
+          session_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_id: string;
+          created_at?: string;
+          session_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          agent_id?: string;
+          created_at?: string;
+          session_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_agents_agent_id_workspace_id_fkey";
+            columns: ["agent_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "agents";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "session_agents_session_id_workspace_id_fkey";
+            columns: ["session_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "sessions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "session_agents_workspace_id_fkey";
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
