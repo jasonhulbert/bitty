@@ -1,5 +1,8 @@
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ToolChoice } from "./api.ts";
+import { Character } from "./characters/Character.tsx";
+import { FORMS } from "./characters/engine.ts";
+import { faceOf, hueStyle } from "./participants.ts";
 import { type Agent, supabase } from "./supabase.ts";
 
 type Props = {
@@ -14,7 +17,8 @@ type Props = {
 export function AgentForm({ agent, workspaceId, tools, onClose }: Props) {
   const [name, setName] = useState(agent?.name ?? "");
   const [instructions, setInstructions] = useState(agent?.instructions ?? "");
-  const [hue, setHue] = useState(agent?.hue ?? 190);
+  const [hue, setHue] = useState(agent?.hue ?? 228);
+  const [form, setForm] = useState(agent ? faceOf(agent).form : "bean");
   const [allowed, setAllowed] = useState(agent?.tools ?? tools.map((tool) => tool.name));
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -25,7 +29,7 @@ export function AgentForm({ agent, workspaceId, tools, onClose }: Props) {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const values = { name: name.trim(), instructions, hue, tools: allowed };
+    const values = { name: name.trim(), instructions, hue, form, tools: allowed };
     const { error } = agent
       ? await supabase.from("agents").update(values).eq("id", agent.id)
       : await supabase.from("agents").insert({ ...values, workspace_id: workspaceId });
@@ -70,10 +74,29 @@ export function AgentForm({ agent, workspaceId, tools, onClose }: Props) {
             placeholder="Describe its job and how it should talk."
           />
         </label>
+        <fieldset className="shapes" style={hueStyle(hue)}>
+          <legend>Shape</legend>
+          {FORMS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-label={option}
+              aria-pressed={option === form}
+              onClick={() => setForm(option)}
+            >
+              <Character
+                form={option}
+                hue={hue}
+                mood={option === form ? "thinking" : "idle"}
+                size={64}
+              />
+            </button>
+          ))}
+        </fieldset>
         <label>
           Color
-          <span className="hue" style={{ "--hue": hue } as CSSProperties}>
-            <span className="dot" />
+          <span className="hue" style={hueStyle(hue)}>
+            <span className="orb" />
             <input
               type="range"
               min={0}
@@ -84,7 +107,7 @@ export function AgentForm({ agent, workspaceId, tools, onClose }: Props) {
           </span>
         </label>
         {tools.length > 0 && (
-          <fieldset>
+          <fieldset className="tools">
             <legend>Can use</legend>
             {tools.map((tool) => (
               <label key={tool.name} className="check">

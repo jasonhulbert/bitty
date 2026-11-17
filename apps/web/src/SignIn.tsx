@@ -1,4 +1,6 @@
 import { type FormEvent, useState } from "react";
+import { Character } from "./characters/Character.tsx";
+import { BITTY } from "./participants.ts";
 import { supabase } from "./supabase.ts";
 
 export function SignIn() {
@@ -23,6 +25,7 @@ export function SignIn() {
   return (
     <main className="sign-in">
       <form onSubmit={submit}>
+        <Character form={BITTY.form} hue={BITTY.hue} size={200} />
         <h1>Bitty</h1>
         <p>
           {isNew ? "Create an account to get started." : "Sign in to pick up where you left off."}
@@ -49,7 +52,7 @@ export function SignIn() {
           />
         </label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="primary" disabled={busy}>
           {isNew ? "Create account" : "Sign in"}
         </button>
         <button type="button" className="link" onClick={() => setIsNew(!isNew)}>

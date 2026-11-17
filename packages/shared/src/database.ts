@@ -26,6 +26,7 @@ export type Database = {
       agents: {
         Row: {
           created_at: string;
+          form: string;
           hue: number;
           id: string;
           instructions: string;
@@ -36,6 +37,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          form?: string;
           hue?: number;
           id?: string;
           instructions?: string;
@@ -45,6 +47,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          form?: string;
           hue?: number;
           id?: string;
           instructions?: string;
