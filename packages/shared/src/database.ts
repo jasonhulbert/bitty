@@ -30,7 +30,9 @@ export type Database = {
           hue: number;
           id: string;
           instructions: string;
+          listens: boolean;
           name: string;
+          role: string;
           tools: string[];
           workspace_id: string;
         };
@@ -41,7 +43,9 @@ export type Database = {
           hue?: number;
           id?: string;
           instructions?: string;
+          listens?: boolean;
           name: string;
+          role?: string;
           tools?: string[];
           workspace_id: string;
         };
@@ -51,13 +55,97 @@ export type Database = {
           hue?: number;
           id?: string;
           instructions?: string;
+          listens?: boolean;
           name?: string;
+          role?: string;
           tools?: string[];
           workspace_id?: string;
         };
         Relationships: [
           {
             foreignKeyName: "agents_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      connections: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          token: string | null;
+          url: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          token?: string | null;
+          url: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          token?: string | null;
+          url?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "connections_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      files: {
+        Row: {
+          agent_id: string | null;
+          content: string;
+          created_at: string;
+          id: string;
+          path: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_id?: string | null;
+          content?: string;
+          created_at?: string;
+          id?: string;
+          path: string;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          agent_id?: string | null;
+          content?: string;
+          created_at?: string;
+          id?: string;
+          path?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "files_agent_id_fkey";
+            columns: ["agent_id"];
+            isOneToOne: false;
+            referencedRelation: "agents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "files_workspace_id_fkey";
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
@@ -131,6 +219,65 @@ export type Database = {
           },
         ];
       };
+      plan_steps: {
+        Row: {
+          agent_id: string | null;
+          id: string;
+          note: string;
+          position: number;
+          session_id: string;
+          status: string;
+          title: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_id?: string | null;
+          id?: string;
+          note?: string;
+          position: number;
+          session_id: string;
+          status?: string;
+          title: string;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          agent_id?: string | null;
+          id?: string;
+          note?: string;
+          position?: number;
+          session_id?: string;
+          status?: string;
+          title?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_steps_agent_id_fkey";
+            columns: ["agent_id"];
+            isOneToOne: false;
+            referencedRelation: "agents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_steps_session_id_workspace_id_fkey";
+            columns: ["session_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "sessions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "plan_steps_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       run_events: {
         Row: {
           created_at: string;
@@ -181,8 +328,13 @@ export type Database = {
           error: string | null;
           finished_at: string | null;
           id: string;
+          input_tokens: number;
+          output_tokens: number;
+          parent_call_id: string | null;
+          parent_run_id: string | null;
           session_id: string;
           status: string;
+          task: string | null;
           trigger: string;
           workspace_id: string;
         };
@@ -193,8 +345,13 @@ export type Database = {
           error?: string | null;
           finished_at?: string | null;
           id?: string;
+          input_tokens?: number;
+          output_tokens?: number;
+          parent_call_id?: string | null;
+          parent_run_id?: string | null;
           session_id: string;
           status?: string;
+          task?: string | null;
           trigger?: string;
           workspace_id: string;
         };
@@ -204,8 +361,13 @@ export type Database = {
           error?: string | null;
           finished_at?: string | null;
           id?: string;
+          input_tokens?: number;
+          output_tokens?: number;
+          parent_call_id?: string | null;
+          parent_run_id?: string | null;
           session_id?: string;
           status?: string;
+          task?: string | null;
           trigger?: string;
           workspace_id?: string;
         };
@@ -215,6 +377,13 @@ export type Database = {
             columns: ["agent_id"];
             isOneToOne: false;
             referencedRelation: "agents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "runs_parent_run_id_fkey";
+            columns: ["parent_run_id"];
+            isOneToOne: false;
+            referencedRelation: "runs";
             referencedColumns: ["id"];
           },
           {

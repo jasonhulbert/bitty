@@ -107,13 +107,14 @@ export function calculate(expression: string): number {
 
 export const calculator = defineTool({
   name: "calculate",
-  title: "Calculator",
+  title: "Calculated",
+  capability: "calculate",
   description:
     "Evaluate an arithmetic expression exactly. Supports + - * / % ^, brackets, sqrt, abs, round, floor, ceil, ln, log, exp, min, max, pi and e. Use it for any arithmetic instead of working it out yourself.",
   input: z.object({
     expression: z.string().describe("The expression to evaluate, such as (18000 * 0.15) / 12"),
   }),
-  permission: "allow",
   run: async ({ expression }) => String(calculate(expression)),
-  summarize: ({ expression }, output) => `${expression} = ${output}`,
+  summarize: ({ expression }, output) =>
+    output === undefined ? expression : `${expression} = ${output}`,
 });
