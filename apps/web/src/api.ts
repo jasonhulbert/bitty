@@ -1,7 +1,14 @@
 import { type Message, supabase } from "./supabase.ts";
 
-/** A finished tool call, as the chat shows it. */
-export type Step = { id: string; runId: string; title: string; summary: string; isError: boolean };
+/** A finished tool call, as the chat shows it. `at` is how much of the reply was written before it. */
+export type Step = {
+  id: string;
+  runId: string;
+  title: string;
+  summary: string;
+  isError: boolean;
+  at: number;
+};
 
 export type ReplyEvent =
   | { type: "started"; runId: string; agentId: string | null; message: Message }
@@ -49,6 +56,7 @@ export async function loadSteps(runIds: string[]): Promise<Step[]> {
       title: string;
       summary: string;
       is_error: boolean;
+      at?: number;
     };
     return {
       id: call.tool_use_id,
@@ -56,6 +64,7 @@ export async function loadSteps(runIds: string[]): Promise<Step[]> {
       title: call.title,
       summary: call.summary,
       isError: call.is_error,
+      at: call.at ?? 0,
     };
   });
 }

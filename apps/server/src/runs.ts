@@ -103,6 +103,8 @@ async function work(
         });
       },
       async onTool(call, outcome) {
+        // Where the call sits in the saved reply, so the chat can show it in place.
+        const at = text.trim().length;
         await store.addRunEvent(run, "tool.completed", {
           tool_use_id: call.id,
           name: call.name,
@@ -111,11 +113,12 @@ async function work(
           is_error: outcome.isError,
           title: outcome.title,
           summary: outcome.summary,
+          at,
         });
         const { title, summary, isError } = outcome;
         live.publish(run.id, {
           type: "tool",
-          step: { id: call.id, runId: run.id, title, summary, isError },
+          step: { id: call.id, runId: run.id, title, summary, isError, at },
         });
       },
     });

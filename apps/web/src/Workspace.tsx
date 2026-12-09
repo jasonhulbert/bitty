@@ -74,6 +74,19 @@ export function Workspace() {
     loadSessions();
   }
 
+  async function renameSession(title: string) {
+    if (!activeId) return;
+    await supabase.from("sessions").update({ title }).eq("id", activeId);
+    loadSessions();
+  }
+
+  async function deleteSession() {
+    if (!activeId) return;
+    await supabase.from("sessions").delete().eq("id", activeId);
+    setActiveId(null);
+    loadSessions();
+  }
+
   const agentsIn = (session: SessionWithAgents | undefined) =>
     agents.filter((agent) => session?.session_agents.some((row) => row.agent_id === agent.id));
   const active = sessions.find((session) => session.id === activeId);
@@ -140,6 +153,8 @@ export function Workspace() {
         onActivity={loadSessions}
         onAddAgent={addAgent}
         onRemoveAgent={removeAgent}
+        onRename={renameSession}
+        onDelete={deleteSession}
       />
       {editing && workspaceId && (
         <AgentForm

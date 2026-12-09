@@ -18,7 +18,13 @@ export function SignIn() {
     const { error } = isNew
       ? await supabase.auth.signUp(credentials)
       : await supabase.auth.signInWithPassword(credentials);
-    if (error) setError(error.message);
+    if (error) {
+      setError(
+        isNew
+          ? "We couldn't create that account. Try another email, or a longer password."
+          : "That email and password don't match. Try again.",
+      );
+    }
     setBusy(false);
   }
 
