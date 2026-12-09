@@ -1,7 +1,14 @@
 import type { Message } from "./store.ts";
 
-/** A finished tool call, as the chat shows it. */
-export type Step = { id: string; runId: string; title: string; summary: string; isError: boolean };
+/** A finished tool call, as the chat shows it. `at` is how much of the reply was written before it. */
+export type Step = {
+  id: string;
+  runId: string;
+  title: string;
+  summary: string;
+  isError: boolean;
+  at: number;
+};
 
 /** What a client hears while a run is in progress. `done`, `stopped` and `error` end the stream. */
 export type LiveEvent =

@@ -306,12 +306,51 @@ nav .agents button {
   border-bottom: 1px solid var(--edge);
 }
 
-.chat header strong {
-  margin-right: auto;
+.chat header strong,
+.chat header .rename {
+  flex: 1 1 8rem;
+  min-width: 0;
+  text-align: left;
   overflow: hidden;
   font-weight: 560;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.chat header button.rename {
+  padding: 0.2rem 0.5rem;
+  margin-left: -0.5rem;
+  border-color: transparent;
+  background: none;
+}
+
+.chat header button.rename:hover {
+  border-color: var(--edge);
+}
+
+.rename input {
+  padding: 0.2rem 0.5rem;
+}
+
+.chat header .confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+
+.chat header .link {
+  padding: 0.3rem 0.5rem;
+}
+
+.chat header .danger {
+  padding: 0.3rem 0.7rem;
+  border-color: rgb(255 180 168 / 40%);
+  border-radius: 999px;
+  background: rgb(255 120 100 / 12%);
+  color: #ffb4a8;
+  font-size: 0.85rem;
 }
 
 .chip {
@@ -400,8 +439,79 @@ nav .agents button {
 }
 
 .thread .body {
-  white-space: pre-wrap;
+  display: grid;
+  gap: 0.6rem;
   overflow-wrap: anywhere;
+}
+
+.body + .step {
+  margin-top: 0.55rem;
+}
+
+.thread .body :is(h1, h2, h3, h4) {
+  margin: 0.3rem 0 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.thread .body :is(ul, ol) {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.3rem;
+}
+
+.thread .body ul {
+  list-style: disc;
+}
+
+.thread .body a {
+  color: var(--pale);
+}
+
+.thread .body code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  background: rgb(170 243 243 / 9%);
+  font-size: 0.88em;
+}
+
+.thread .body pre {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  background: rgb(4 10 40 / 60%);
+  overflow-x: auto;
+}
+
+.thread .body pre code {
+  padding: 0;
+  background: none;
+}
+
+.thread .body blockquote {
+  margin: 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid hsl(var(--hue) 80% 70% / 45%);
+  color: var(--soft);
+}
+
+.thread .body table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.thread .body :is(th, td) {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--edge);
+  text-align: left;
+}
+
+.thread .body hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--edge);
 }
 
 .thread .step {
@@ -448,7 +558,7 @@ nav .agents button {
   }
 }
 
-.typing::after {
+.typing > :last-child::after {
   content: "";
   display: inline-block;
   width: 0.5rem;
@@ -461,6 +571,7 @@ nav .agents button {
 }
 
 .composer {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
@@ -472,6 +583,35 @@ nav .agents button {
   box-shadow:
     inset 0 1px 0 rgb(170 243 243 / 8%),
     0 0 40px rgb(4 33 229 / 18%);
+}
+
+.composer .mentions {
+  display: grid;
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 0.6rem;
+  min-width: 12rem;
+  padding: 0.3rem;
+  border: 1px solid rgb(170 243 243 / 18%);
+  border-radius: 1rem;
+  background: #020418;
+  box-shadow: 0 16px 60px rgb(2 8 92 / 70%);
+  font-size: 0.9rem;
+}
+
+.mention {
+  border: 0;
+  background: none;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.7rem;
+}
+
+.mention[data-active="true"] {
+  background: rgb(14 92 247 / 22%);
 }
 
 .composer textarea {
@@ -633,7 +773,7 @@ nav .agents button {
 
 @media (prefers-reduced-motion: reduce) {
   .thinking,
-  .typing::after {
+  .typing > :last-child::after {
     animation: none;
   }
 }

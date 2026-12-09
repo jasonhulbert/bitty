@@ -20,11 +20,11 @@ Copy `.env.example` to `.env` and fill in the two keys that `npm run db:start` p
 
 ## Agents
 
-An agent has a name, instructions, a color and a set of allowed tools. Create one from the sidebar, then add it to a chat. A plain message gets a reply from Bitty, the default assistant. A message that mentions an agent, such as `@Sage`, gets a reply from that agent.
+An agent has a name, instructions, a shape, a color and a set of allowed tools. Create one from the sidebar, then add it to a chat. A plain message gets a reply from Bitty, the default assistant. A message that mentions an agent, such as `@Sage`, gets a reply from that agent. Typing `@` in a chat suggests the agents in it.
 
-## Look prototypes
+## Character lab
 
-While `npm run dev` is running, <http://localhost:5173/#lab> shows candidate character styles and a sample chat screen. It uses sample data and needs no sign-in. The production app never loads it.
+While `npm run dev` is running, <http://localhost:5173/#lab> shows every character shape, with controls for its activity and color. It needs no sign-in. The production app never loads it.
 
 ## Layout
 
