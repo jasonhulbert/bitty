@@ -31,13 +31,13 @@ export function SignIn() {
   return (
     <main className="sign-in">
       <form onSubmit={submit}>
-        <Character form={BITTY.form} hue={BITTY.hue} size={200} />
+        <Character form={BITTY.form} hue={BITTY.hue} size={132} />
         <h1>Bitty</h1>
-        <p>
+        <p className="sign-in-note">
           {isNew ? "Create an account to get started." : "Sign in to pick up where you left off."}
         </p>
-        <label>
-          Email
+        <label className="field">
+          <span className="field-label">Email</span>
           <input
             type="email"
             autoComplete="email"
@@ -46,8 +46,8 @@ export function SignIn() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label>
-          Password
+        <label className="field">
+          <span className="field-label">Password</span>
           <input
             type="password"
             autoComplete={isNew ? "new-password" : "current-password"}
@@ -58,10 +58,10 @@ export function SignIn() {
           />
         </label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" className="primary" disabled={busy}>
+        <button type="submit" className="button" disabled={busy}>
           {isNew ? "Create account" : "Sign in"}
         </button>
-        <button type="button" className="link" onClick={() => setIsNew(!isNew)}>
+        <button type="button" className="ghost-button" onClick={() => setIsNew(!isNew)}>
           {isNew ? "Already have an account? Sign in" : "New here? Create an account"}
         </button>
       </form>

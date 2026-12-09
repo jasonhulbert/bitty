@@ -1,11 +1,24 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { loadSteps, type Step, sendMessage, stopRun } from "./api.ts";
+import {
+  ArrowUp,
+  Ellipsis,
+  Folder,
+  ListChecks,
+  Menu,
+  Pencil,
+  Square,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api.ts";
 import { Character } from "./characters/Character.tsx";
-import type { Mood } from "./characters/engine.ts";
-import { Markdown } from "./Markdown.tsx";
-import { BITTY, faceOf, hueStyle } from "./participants.ts";
-import { mentionAt, parts } from "./reply.ts";
-import { type Agent, type Message, supabase } from "./supabase.ts";
+import { BITTY, hueStyle } from "./participants.ts";
+import { RunView } from "./RunView.tsx";
+import type { Agent } from "./supabase.ts";
+import { mentionAt } from "./thread.ts";
+import { ThreadContext } from "./threadContext.ts";
+import { Orb, Popover } from "./ui.tsx";
+import { useSession } from "./useSession.ts";
 
 type Props = {
   sessionId: string | null;
@@ -14,93 +27,67 @@ type Props = {
   agents: Agent[];
   /** The agents in this chat. */
   members: Agent[];
+  /** Which side panel is open. */
+  panel: "plan" | "files" | null;
+  /** How far the plan has come, such as "2/5". Empty when there is no plan. */
+  progress: string;
   createSession: () => Promise<string | null>;
-  onActivity: () => void;
-  onAddAgent: (agentId: string) => void;
-  onRemoveAgent: (agentId: string) => void;
+  onToggleAgent: (agent: Agent) => void;
+  onNewAgent: () => void;
+  onAddStarters: () => void;
   onRename: (title: string) => void;
   onDelete: () => void;
+  onPanel: (panel: "plan" | "files" | null) => void;
+  onOpenFile: (path: string) => void;
+  onMenu: () => void;
 };
 
-/** A reply that is still being written. */
-type Live = {
-  /** null until the service has started the run. */
-  runId: string | null;
-  /** The agent writing. null is the default assistant. */
-  agentId: string | null;
-  text: string;
-  steps: Step[];
-  /** What the character writing the reply is doing. */
-  mood: Mood;
-};
-
-/** Joins two lists, keeping one of each id. */
-const byId = <T extends { id: string }>(a: T[], b: T[]) => [
-  ...new Map([...a, ...b].map((item) => [item.id, item])).values(),
+const IDEAS = [
+  {
+    title: "Build something",
+    body: "Build a small command-line tool that turns a CSV file into a Markdown table. Include tests that run.",
+  },
+  {
+    title: "Research a question",
+    body: "Compare the three most popular open-source vector databases. I want a short report with sources and a recommendation.",
+  },
+  {
+    title: "Plan a project",
+    body: "Help me plan a migration of a mid-sized Express API to TypeScript. Break it into phases and flag the risks.",
+  },
 ];
 
-const oldestFirst = (a: Message, b: Message) => a.created_at.localeCompare(b.created_at);
-
 export function Chat(props: Props) {
-  const { sessionId, title, agents, members, createSession, onActivity } = props;
-  const [messages, setMessages] = useState<Message[]>([]);
-  // Finished tool calls, for every saved reply on screen.
-  const [steps, setSteps] = useState<Step[]>([]);
-  // Replies in progress, by chat. They keep streaming while another chat is open.
-  const [live, setLive] = useState<Record<string, Live>>({});
+  const { sessionId, title, agents, members, panel, createSession } = props;
+  const { thread, busy, add } = useSession(sessionId);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   // Where the caret is in the message box, to find a mention being typed.
   const [caret, setCaret] = useState(0);
   // The highlighted mention suggestion. null when the list was dismissed.
   const [pick, setPick] = useState<number | null>(0);
-  // The session on screen. Finished replies for any other session are not added to it.
-  const shown = useRef(sessionId);
-  // A session this component just created. Its messages are already on screen.
-  const created = useRef<string | null>(null);
-  // True while a new chat is being created for a first message.
-  const starting = useRef(false);
   // Where to put the caret after the message box next changes.
   const moveTo = useRef<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // True while the reader is at the bottom of the thread, so new text keeps it there.
+  const pinned = useRef(true);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when another chat opens
   useEffect(() => {
-    shown.current = sessionId;
-    setRenaming(false);
-    setDeleting(false);
-    if (sessionId && sessionId === created.current) {
-      created.current = null;
-      return;
-    }
-    setMessages([]);
-    setSteps([]);
     setError("");
-    if (!sessionId) return;
-    supabase
-      .from("messages")
-      .select()
-      .eq("session_id", sessionId)
-      .order("created_at")
-      .then(async ({ data }) => {
-        if (!data || shown.current !== sessionId) return;
-        // A reply can finish while this loads, so keep anything already added.
-        setMessages((list) => byId(data, list).sort(oldestFirst));
-        const found = await loadSteps(data.flatMap((m) => (m.run_id ? [m.run_id] : [])));
-        if (shown.current === sessionId) setSteps((list) => byId(found, list));
-      });
+    setRenaming(false);
+    pinned.current = true;
+    box.current?.focus();
   }, [sessionId]);
 
-  const entry = sessionId ? live[sessionId] : undefined;
-  // Once a reply is saved it shows as a message, so its draft is hidden.
-  const draft = entry && !messages.some((m) => m.run_id && m.run_id === entry.runId) ? entry : null;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the content changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the thread as it grows
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, steps, draft]);
+    const view = scroller.current;
+    if (view && pinned.current) view.scrollTop = view.scrollHeight;
+  }, [thread]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the message box changes
   useEffect(() => {
@@ -112,63 +99,20 @@ export function Chat(props: Props) {
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = input.trim();
-    if (!body || entry || starting.current) return;
-
-    let id = sessionId;
-    if (!id) {
-      starting.current = true;
-      id = await createSession();
-      starting.current = false;
-      if (!id) {
-        setError("We couldn't start a new chat. Try again.");
-        return;
-      }
-      created.current = id;
-      shown.current = id;
-    }
-    setInput("");
+    if (!body || busy || sending) return;
+    setSending(true);
     setError("");
-
-    const target = id;
-    const change = (next: Partial<Live>) =>
-      setLive((all) => {
-        const current = all[target];
-        return current ? { ...all, [target]: { ...current, ...next } } : all;
-      });
-    setLive((all) => ({
-      ...all,
-      [target]: { runId: null, agentId: null, text: "", steps: [], mood: "thinking" },
-    }));
-
-    let text = "";
-    const used: Step[] = [];
-    await sendMessage(target, body, (reply) => {
-      const onScreen = shown.current === target;
-      if (reply.type === "started") {
-        onActivity();
-        change({ runId: reply.runId, agentId: reply.agentId });
-        if (onScreen) setMessages((list) => byId(list, [reply.message]));
-      }
-      if (reply.type === "delta") {
-        text += reply.text;
-        change({ text, mood: "writing" });
-      }
-      if (reply.type === "tool") {
-        used.push(reply.step);
-        change({ steps: [...used], mood: "tool" });
-      }
-      if (reply.type === "done" || reply.type === "stopped") {
-        const { message } = reply;
-        if (message && onScreen) {
-          setMessages((list) => byId(list, [message]));
-          setSteps((list) => byId(list, used));
-        }
-      }
-      if (reply.type === "error" && onScreen) setError(reply.message);
-    }).catch(() => {
-      if (shown.current === target) setError("We lost the connection. Try sending that again.");
-    });
-    setLive(({ [target]: _, ...rest }) => rest);
+    try {
+      const id = sessionId ?? (await createSession());
+      if (!id) throw new Error("We couldn't start a new chat. Try again.");
+      setInput("");
+      pinned.current = true;
+      add((await api.send(id, body)).message);
+    } catch (failure) {
+      setInput((current) => current || body);
+      setError(failure instanceof Error ? failure.message : "Something went wrong. Try again.");
+    }
+    setSending(false);
   }
 
   const mention = mentionAt(input, caret);
@@ -205,7 +149,7 @@ export function Chat(props: Props) {
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       submit();
     }
@@ -218,213 +162,260 @@ export function Chat(props: Props) {
     setRenaming(false);
   }
 
-  const empty = messages.length === 0 && !draft;
-  const available = agents.filter((agent) => !members.includes(agent));
-
-  /** One reply: the character, its name, and what it wrote with its tool calls in place. */
-  const reply = (
-    key: string,
-    agentId: string | null,
-    isAgent: boolean,
-    body: string,
-    used: Step[],
-    doing?: Mood,
-  ) => {
-    const face = isAgent ? faceOf(agents.find((agent) => agent.id === agentId)) : BITTY;
-    const pieces = parts(body, used);
-    return (
-      <article key={key} style={hueStyle(face.hue)}>
-        <Character form={face.form} hue={face.hue} mood={doing ?? "idle"} size={60} />
-        <div>
-          <p className="name">{face.name}</p>
-          {pieces.map((piece, index) =>
-            "step" in piece ? (
-              <p key={piece.step.id} className="step">
-                <b>{piece.step.title}</b> {piece.step.summary}
-              </p>
-            ) : (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of a reply keep their order
-                key={index}
-                className={doing && index === pieces.length - 1 ? "body typing" : "body"}
-              >
-                <Markdown text={piece.text} />
-              </div>
-            ),
-          )}
-          {doing && !("text" in (pieces.at(-1) ?? {})) && <p className="thinking">Thinking</p>}
-        </div>
-      </article>
-    );
-  };
+  const context = useMemo(
+    () => ({ agents, openFile: props.onOpenFile }),
+    [agents, props.onOpenFile],
+  );
+  const empty = thread.length === 0;
 
   return (
     <main className="chat">
-      {(agents.length > 0 || sessionId) && (
-        <header>
-          {!sessionId && <strong>New chat</strong>}
-          {sessionId && !renaming && (
-            <button
-              type="button"
-              className="rename"
-              title="Rename this chat"
-              onClick={() => setRenaming(true)}
-            >
-              {title || "New chat"}
-            </button>
-          )}
-          {sessionId && renaming && (
-            <form className="rename" onSubmit={rename}>
-              <input
-                // biome-ignore lint/a11y/noAutofocus: the user just asked to rename
-                autoFocus
-                name="title"
-                aria-label="Chat name"
-                defaultValue={title}
-                maxLength={80}
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-                onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
-              />
-            </form>
-          )}
-          {members.map((agent) => (
-            <span key={agent.id} className="chip" style={hueStyle(agent.hue)}>
+      <header className="bar">
+        <button
+          type="button"
+          className="icon-button menu-button"
+          aria-label="Chats"
+          onClick={props.onMenu}
+        >
+          <Menu size={16} />
+        </button>
+        {renaming ? (
+          <form className="bar-title" onSubmit={rename}>
+            <input
+              // biome-ignore lint/a11y/noAutofocus: the user just asked to rename
+              autoFocus
+              name="title"
+              aria-label="Chat name"
+              defaultValue={title}
+              maxLength={80}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+              onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
+            />
+          </form>
+        ) : (
+          <h1 className="bar-title">{sessionId ? title || "New chat" : "New chat"}</h1>
+        )}
+
+        <Popover
+          title="Agents in this chat"
+          className="team-button"
+          label={
+            <>
+              {members.length === 0 && <UserPlus size={15} />}
+              {members.slice(0, 5).map((agent) => (
+                <Orb key={agent.id} hue={agent.hue} />
+              ))}
+              <span>{members.length ? members.length : "Add agents"}</span>
+            </>
+          }
+        >
+          {(close) => (
+            <div className="menu">
+              <p className="menu-label">In this chat</p>
+              {agents.map((agent) => (
+                <label key={agent.id} className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={members.includes(agent)}
+                    onChange={() => props.onToggleAgent(agent)}
+                  />
+                  <Orb hue={agent.hue} />
+                  <span>{agent.name}</span>
+                  <small>{agent.role}</small>
+                </label>
+              ))}
+              {agents.length === 0 && <p className="menu-empty">You have no agents yet.</p>}
               <button
                 type="button"
-                title={`Mention ${agent.name}`}
+                className="menu-item"
                 onClick={() => {
-                  setInput((text) => `${text}@${agent.name} `);
-                  box.current?.focus();
+                  close();
+                  props.onNewAgent();
                 }}
               >
-                <span className="orb" />
-                {agent.name}
+                <UserPlus size={14} /> New agent
               </button>
-              <button
-                type="button"
-                aria-label={`Remove ${agent.name} from this chat`}
-                onClick={() => props.onRemoveAgent(agent.id)}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-          {available.length > 0 && (
-            <select
-              aria-label="Add an agent to this chat"
-              value=""
-              onChange={(e) => props.onAddAgent(e.target.value)}
-            >
-              <option value="">Add an agent</option>
-              {available.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name}
-                </option>
-              ))}
-            </select>
+            </div>
           )}
-          {sessionId && !deleting && (
-            <button type="button" className="link" onClick={() => setDeleting(true)}>
-              Delete
+        </Popover>
+
+        <button
+          type="button"
+          className="icon-button"
+          title="Plan"
+          aria-label="Plan"
+          aria-pressed={panel === "plan"}
+          onClick={() => props.onPanel(panel === "plan" ? null : "plan")}
+        >
+          <ListChecks size={16} />
+          {props.progress && <span className="badge">{props.progress}</span>}
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          title="Files"
+          aria-label="Files"
+          aria-pressed={panel === "files"}
+          onClick={() => props.onPanel(panel === "files" ? null : "files")}
+        >
+          <Folder size={16} />
+        </button>
+        {sessionId && (
+          <Popover title="More" className="icon-button" label={<Ellipsis size={16} />}>
+            {(close) => (
+              <div className="menu">
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    close();
+                    setRenaming(true);
+                  }}
+                >
+                  <Pencil size={14} /> Rename
+                </button>
+                <DeleteItem onDelete={props.onDelete} />
+              </div>
+            )}
+          </Popover>
+        )}
+      </header>
+
+      <div
+        className="thread"
+        ref={scroller}
+        onScroll={(e) => {
+          const view = e.currentTarget;
+          pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < 80;
+        }}
+      >
+        <div className="thread-column">
+          {empty && (
+            <div className="welcome">
+              <Character form={BITTY.form} hue={BITTY.hue} size={148} />
+              <h2>What are we working on?</h2>
+              <p>
+                {members.length
+                  ? "Tell Bitty what you need. It plans the work and hands it to your team."
+                  : "Tell Bitty what you need. Add a team and it will share the work out."}
+              </p>
+              {agents.length === 0 && (
+                <button type="button" className="button" onClick={props.onAddStarters}>
+                  <UserPlus size={15} /> Add a starter team
+                </button>
+              )}
+              <div className="ideas">
+                {IDEAS.map((idea) => (
+                  <button
+                    key={idea.title}
+                    type="button"
+                    className="idea"
+                    onClick={() => {
+                      setInput(idea.body);
+                      box.current?.focus();
+                    }}
+                  >
+                    <b>{idea.title}</b>
+                    <span>{idea.body}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <ThreadContext value={context}>
+            {thread.map((item) =>
+              item.kind === "user" ? (
+                <p key={item.key} className="mine">
+                  {item.message.body}
+                </p>
+              ) : (
+                <RunView key={item.key} node={item.node} />
+              ),
+            )}
+          </ThreadContext>
+        </div>
+      </div>
+
+      <div className="composer-wrap">
+        {error && (
+          <p className="composer-error" role="alert">
+            {error}
+          </p>
+        )}
+        <form className="composer" onSubmit={submit}>
+          {suggestions.length > 0 && (
+            <div className="mentions">
+              {suggestions.map((agent, index) => (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className="mention"
+                  tabIndex={-1}
+                  data-active={index === pick}
+                  style={hueStyle(agent.hue)}
+                  // Keeps the caret in the message box.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => choose(agent)}
+                >
+                  <Orb hue={agent.hue} />
+                  {agent.name}
+                  <small>{agent.role}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={box}
+            aria-label="Message"
+            placeholder={members.length ? "Ask Bitty, or @ an agent" : "Ask Bitty"}
+            rows={1}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setCaret(e.target.selectionStart);
+              setPick(0);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onKeyDown={onKeyDown}
+          />
+          {busy ? (
+            <button
+              type="button"
+              className="send"
+              aria-label="Stop"
+              title="Stop"
+              onClick={() => sessionId && api.stop(sessionId).catch(() => {})}
+            >
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="send"
+              aria-label="Send"
+              title="Send"
+              disabled={!input.trim() || sending}
+            >
+              <ArrowUp size={16} />
             </button>
           )}
-          {sessionId && deleting && (
-            <span className="confirm">
-              Delete this chat for good?
-              <button type="button" className="danger" onClick={props.onDelete}>
-                Delete
-              </button>
-              <button type="button" className="link" onClick={() => setDeleting(false)}>
-                Keep it
-              </button>
-            </span>
-          )}
-        </header>
-      )}
-      <div className="thread">
-        {empty && (
-          <div className="empty">
-            <Character form={BITTY.form} hue={BITTY.hue} size={220} />
-            <p>What's on your mind?</p>
-          </div>
-        )}
-        {messages.map((message) =>
-          message.author === "user" ? (
-            <p key={message.id} className="mine">
-              {message.body}
-            </p>
-          ) : (
-            reply(
-              message.id,
-              message.agent_id,
-              message.author === "agent",
-              message.body,
-              steps.filter((step) => step.runId === message.run_id),
-            )
-          ),
-        )}
-        {draft &&
-          reply(
-            "draft",
-            draft.agentId,
-            draft.agentId !== null,
-            draft.text,
-            draft.steps,
-            draft.mood,
-          )}
-        {error && <p role="alert">{error}</p>}
-        <div ref={end} />
+        </form>
       </div>
-      <form className="composer" onSubmit={submit}>
-        {suggestions.length > 0 && (
-          <div className="mentions">
-            {suggestions.map((agent, index) => (
-              <button
-                key={agent.id}
-                type="button"
-                className="mention"
-                tabIndex={-1}
-                data-active={index === pick}
-                style={hueStyle(agent.hue)}
-                // Keeps the caret in the message box.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose(agent)}
-              >
-                <span className="orb" />
-                {agent.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <textarea
-          ref={box}
-          aria-label="Message"
-          placeholder={members.length ? "Message Bitty, or @ an agent" : "Message Bitty"}
-          rows={1}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            setCaret(e.target.selectionStart);
-            setPick(0);
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-        />
-        {entry ? (
-          <button
-            type="button"
-            disabled={!entry.runId}
-            onClick={() => entry.runId && stopRun(entry.runId)}
-          >
-            Stop
-          </button>
-        ) : (
-          <button type="submit" disabled={!input.trim()}>
-            Send
-          </button>
-        )}
-      </form>
     </main>
+  );
+}
+
+/** Deleting a chat takes two clicks. */
+function DeleteItem({ onDelete }: { onDelete: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button
+      type="button"
+      className="menu-item danger"
+      onClick={() => (sure ? onDelete() : setSure(true))}
+    >
+      <Trash2 size={14} /> {sure ? "Delete for good?" : "Delete"}
+    </button>
   );
 }
